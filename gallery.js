@@ -695,9 +695,8 @@ function showModalImage() {
     if (isIOS) {
       // iOS Safari / PWA — iframe של Drive לא עובד (חוסם cookies)
       // פתיחה ישירה לפי URL של uc?export=download — עוקף את Drive Viewer שמבקש התחברות
-      const directUrl = `https://drive.google.com/file/d/${fid}/preview`;
       const btn = document.createElement("a");
-      btn.href      = directUrl;
+      btn.href      = driveUrl;
       btn.target    = "_blank";
       btn.rel       = "noopener";
       btn.className = "ios-audio-btn";
