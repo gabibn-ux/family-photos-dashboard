@@ -695,7 +695,7 @@ function showModalImage() {
     if (isIOS) {
       // iOS Safari / PWA — iframe של Drive לא עובד (חוסם cookies)
       // פתיחה ישירה לפי URL של uc?export=download — עוקף את Drive Viewer שמבקש התחברות
-      const directUrl = `https://drive.google.com/uc?export=download&id=${fid}`;
+      const directUrl = `https://drive.google.com/file/d/${fid}/preview`;
       const btn = document.createElement("a");
       btn.href      = directUrl;
       btn.target    = "_blank";
