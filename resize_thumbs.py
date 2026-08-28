@@ -38,13 +38,13 @@ def process(jpg):
     try:
         raw = jpg.read_bytes()
 
-        # ── Grid thumbnail: w120 q70 (דורס במקום) ──────────────────
+        # ── Grid thumbnail: w240 q75 — Retina ready (דורס במקום) ──
         img = Image.open(io.BytesIO(raw))
-        img.thumbnail((120, 120), Image.LANCZOS)
+        img.thumbnail((240, 240), Image.LANCZOS)
         if img.mode not in ("RGB", "L"):
             img = img.convert("RGB")
         buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=70, optimize=True)
+        img.save(buf, "JPEG", quality=75, optimize=True)
         jpg.write_bytes(buf.getvalue())
 
         # ── Modal: w400 q75 (נוצר רק אם חסר) ──────────────────────
