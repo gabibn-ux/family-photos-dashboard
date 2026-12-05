@@ -45,19 +45,31 @@ const S = {
   mediaFilter:  "all",   // "all" | "photo" | "video"
   modalFiles:   [],       // flat list of file ids currently in grid
   modalIdx:     0,
+  people:       new Set(), // מזהי אנשים שנבחרו
+  peopleYear:   null,
+  peopleAll:    false,     // להציג את כל האנשים בשורה
 };
+
+let PEOPLE = [];           // [{id, name, files, set}]
+const PEOPLE_TOP = 12;
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 async function init() {
   showLoading(true);
   try {
-    IDX = await fetch("./static/index.json?v=29").then(r => r.json());
+    IDX = await fetch("./static/index.json?v=34").then(r => r.json());
   } catch (e) {
     document.getElementById("grid").innerHTML =
       `<p class="empty-msg">שגיאה בטעינת index.json: ${e.message}</p>`;
     showLoading(false);
     return;
   }
+
+  // אנשים — אם הקובץ חסר, הגלריה עובדת כרגיל בלי המסנן
+  try {
+    const data = await fetch("./static/people.json?v=34").then(r => r.json());
+    PEOPLE = data.people.map(p => ({ ...p, set: new Set(p.files) }));
+  } catch (e) { PEOPLE = []; }
 
   // Wire up static controls
   document.getElementById("btn-home").onclick = goHome;
@@ -144,9 +156,130 @@ function goHome() {
   selectCat(S.catIdx, true);
 }
 
+// ── People filter ─────────────────────────────────────────────────────────────
+function clearPeople() {
+  S.people.clear();
+  S.peopleYear = null;
+}
+
+function togglePerson(id) {
+  S.people.has(id) ? S.people.delete(id) : S.people.add(id);
+  S.peopleYear = null;
+  S.page = 0;
+  S.search = "";
+  S.searchChosen = null;
+  document.getElementById("search").value = "";
+  render();
+}
+
+function renderPeopleNav() {
+  const nav = document.getElementById("people-nav");
+  nav.innerHTML = "";
+  if (!PEOPLE.length) return;
+
+  const head = document.createElement("div"); head.className = "sub-nav-label people-head";
+  head.textContent = "אנשים";
+  if (S.people.size) {
+    const clr = document.createElement("button");
+    clr.className = "link-btn"; clr.textContent = "ניקוי בחירה ✕";
+    clr.onclick = () => { clearPeople(); S.page = 0; render(); };
+    head.appendChild(clr);
+  }
+
+  const row = document.createElement("div"); row.className = "people-row";
+  const shown = S.peopleAll ? PEOPLE
+    : PEOPLE.filter((p, i) => i < PEOPLE_TOP || S.people.has(p.id));
+  for (const p of shown) {
+    const btn = document.createElement("button");
+    btn.className = "person" + (S.people.has(p.id) ? " person-on" : "");
+    btn.setAttribute("aria-pressed", S.people.has(p.id));
+    const img = document.createElement("img");
+    img.src = `./static/people/${p.id}.jpg?v=34`; img.alt = "";
+    const name = document.createElement("span"); name.textContent = p.name;
+    btn.append(img, name);
+    btn.onclick = () => togglePerson(p.id);
+    row.appendChild(btn);
+  }
+  if (PEOPLE.length > PEOPLE_TOP) {
+    const more = document.createElement("button");
+    more.className = "person person-more";
+    more.textContent = S.peopleAll ? "פחות" : `עוד ${PEOPLE.length - shown.length}`;
+    more.onclick = () => { S.peopleAll = !S.peopleAll; renderPeopleNav(); };
+    row.appendChild(more);
+  }
+  nav.append(head, row);
+}
+
+// שנה לפי שם התיקייה הקרובה ביותר שמכיל שנה
+function fileYear(fid) {
+  let p = IDX.files[fid]?.parent;
+  while (p && IDX.folders[p]) {
+    const m = IDX.folders[p].name.match(/(19|20)\d\d/);
+    if (m) return m[0];
+    p = IDX.folders[p].parent;
+  }
+  return "ללא שנה";
+}
+
+function renderPeopleResults() {
+  const chosen = PEOPLE.filter(p => S.people.has(p.id));
+  const ids = chosen[0].files.filter(f => IDX.files[f] && chosen.every(p => p.set.has(f)));
+
+  const byYear = new Map();
+  for (const f of ids) {
+    const y = fileYear(f);
+    if (!byYear.has(y)) byYear.set(y, []);
+    byYear.get(y).push(f);
+  }
+  const years = [...byYear.keys()].sort((a, b) =>
+    (a === "ללא שנה") - (b === "ללא שנה") || b.localeCompare(a));
+  if (S.peopleYear && !byYear.has(S.peopleYear)) S.peopleYear = null;
+
+  const nav = document.getElementById("sub-nav");
+  nav.innerHTML = "";
+  if (years.length > 1) {
+    const lbl = document.createElement("div"); lbl.className = "sub-nav-label";
+    lbl.textContent = "שנה";
+    const row = document.createElement("div"); row.className = "pill-row";
+    const all = mkBtn("הכל", S.peopleYear === null);
+    all.onclick = () => { S.peopleYear = null; S.page = 0; render(); };
+    row.appendChild(all);
+    for (const y of years) {
+      const btn = mkBtn(y, S.peopleYear === y);
+      btn.onclick = () => { S.peopleYear = y; S.page = 0; render(); };
+      row.appendChild(btn);
+    }
+    nav.append(lbl, row);
+  }
+
+  document.getElementById("breadcrumb").textContent =
+    "👤 " + chosen.map(p => p.name).join(" + ") + (S.peopleYear ? ` › ${S.peopleYear}` : "");
+
+  const groups = (S.peopleYear ? [S.peopleYear] : years)
+    .map(year => ({ year, ids: byYear.get(year) || [] }));
+  const fileIds = groups.flatMap(g => g.ids);
+  renderMediaFilter(0, 0);
+  document.getElementById("photo-count").textContent =
+    fileIds.length ? `${fileIds.length} תמונות` : "";
+
+  if (!fileIds.length) {
+    renderHint("אין תמונות שכל מי שנבחר מופיע בהן יחד");
+    return;
+  }
+
+  S.modalFiles = fileIds;
+  const nPages = Math.max(1, Math.ceil(fileIds.length / PAGE_SIZE));
+  if (S.page >= nPages) S.page = nPages - 1;
+  const start = S.page * PAGE_SIZE;
+  S.eventId = null;
+  renderGrid(fileIds.slice(start, start + PAGE_SIZE), groups, start);
+  renderPagination(S.page, nPages);
+}
+
 function selectCat(idx, reset = false) {
   S.catIdx = idx;
   if (reset) {
+    clearPeople();
     S.period      = null;
     S.eventId     = null;
     S.subFolderId = null;
@@ -177,6 +310,7 @@ function onSearch() {
   S.search = document.getElementById("search").value.trim();
   S.searchChosen = null;
   S.page = 0;
+  if (S.search) clearPeople();
   render();
 }
 
@@ -203,6 +337,12 @@ function searchFolders(q) {
 // ── Main render ───────────────────────────────────────────────────────────────
 function render() {
   renderCatNav();
+  renderPeopleNav();
+
+  if (S.people.size) {
+    renderPeopleResults();
+    return;
+  }
 
   if (S.search) {
     renderSearch();
@@ -231,7 +371,7 @@ function renderCatNav() {
 
   CATEGORIES.forEach((cat, i) => {
     const btn = document.createElement("button");
-    btn.className = (i === S.catIdx ? "btn btn-primary" : "btn btn-secondary") + " cat-btn";
+    btn.className = (i === S.catIdx && !S.people.size ? "btn btn-primary" : "btn btn-secondary") + " cat-btn";
     btn.innerHTML = `<span class="cat-icon">${cat.icon}</span><span class="cat-label">${cat.name}</span>`;
     btn.onclick = () => { selectCat(i, true); };
     (i < 4 ? row1 : row2).appendChild(btn);

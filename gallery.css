@@ -361,3 +361,21 @@ body {
   color: #93c5fd; text-decoration: none;
 }
 .media-fallback-hint a:hover { text-decoration: underline; }
+
+/* ── People filter ───────────────────────────────────────────────────────── */
+#people-nav { padding: 10px 20px 0; }
+.people-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.link-btn { background: none; border: none; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+.people-row { display: flex; flex-wrap: wrap; gap: 10px 8px; }
+.person { width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; cursor: pointer; font: inherit; font-size: 12px; line-height: 1.25; color: var(--gray-700); text-align: center; }
+.person img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 3px solid transparent; background: var(--gray-100); }
+.person-on { color: var(--blue-dark); font-weight: 700; }
+.person-on img { border-color: var(--blue); }
+.person:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
+.person-more { height: 60px; width: 60px; justify-content: center; border-radius: 50%; border: 1px solid var(--gray-200); margin: 3px 8px 0; }
+@media (max-width: 600px) {
+  .people-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .person { width: 66px; flex: 0 0 66px; font-size: 11px; }
+  .person img { width: 52px; height: 52px; }
+  .person-more { flex: 0 0 52px; width: 52px; height: 52px; }
+}

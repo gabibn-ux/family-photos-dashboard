@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מתן שמות לפנים</title>
+<style>
+:root{--teal:#1B575A;--dark:#16403E;--cream:#F7F5EF;--line:#e3ded2;--muted:#6b6b63;--red:#b3261e;--amber:#9a6a00;--amberbg:#fff6e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:#222;font:15px/1.5 -apple-system,"Segoe UI",Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--dark);color:var(--cream);padding:10px 16px}
+.bar{max-width:1100px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1;min-width:200px}
+.stat{font-size:13px;opacity:.85}
+.tabs{max-width:1100px;margin:8px auto 0;display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{background:transparent;color:var(--cream);border:1px solid rgba(247,245,239,.35)}
+.tabs button.on{background:var(--cream);color:var(--dark);border-color:var(--cream)}
+button{font:inherit;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}
+.save{background:var(--cream);color:var(--dark);font-weight:600}
+.help{max-width:1100px;margin:14px auto 0;padding:0 16px;color:var(--muted);font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 80px;display:grid;gap:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.card.named{border-color:var(--teal);box-shadow:inset -4px 0 0 var(--teal)}
+.card.sugg{border-color:#e6c46a;background:var(--amberbg)}
+.card.skipped{opacity:.5}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.meta{color:var(--muted);font-size:13px;flex:1;min-width:160px}
+.meta b{color:#222}
+.tag{font-size:12px;border-radius:999px;padding:2px 8px;margin-inline-start:6px}
+.tag.auto{background:#e3efed;color:var(--dark)}
+.tag.sg{background:#fbe3a6;color:var(--amber)}
+input[type=text]{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;width:170px}
+.ok{background:var(--teal);color:#fff}
+.no{background:#eee;color:#444}
+.skip{background:#eee;color:#444}
+.faces{display:flex;flex-wrap:wrap;gap:6px}
+.faces img{width:72px;height:72px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent}
+.faces img.x{border-color:var(--red);opacity:.35}
+.more{background:none;color:var(--teal);padding:4px 6px}
+.sim{margin-top:8px;font-size:13px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{background:#eef4f3;color:var(--dark);border-radius:999px;padding:3px 10px;font-size:13px}
+.chip.click{cursor:pointer}
+.chip img{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-start:4px}
+.empty{color:var(--muted);text-align:center;padding:40px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--dark);color:var(--cream);padding:8px 16px;border-radius:8px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>מי זה? — מתן שמות לפנים</h1>
+    <span class="stat" id="stat"></span>
+    <button class="save" id="save">שמירה</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<p class="help" id="help"></p>
+<main id="list"></main>
+<datalist id="people"></datalist>
+<div class="toast" id="toast"></div>
+<script>
+const SHOW = 14, PAGE = 40, BIG = 10;
+const HELP = {
+  review: 'כאן רק מה שצריך אתכם. <b>צהוב</b> = המערכת מציעה שם — "✓ נכון" או כתבו שם אחר. <b>לבן</b> = לא מזוהה — כתבו שם או "לדלג". אותו שם לכמה כרטיסים מאחד אותם. לחיצה על תמונה שלא שייכת מסמנת אותה באדום.',
+  known: 'כרטיסים שזוהו אוטומטית לפי השמות שכבר נתתם. אפשר לעבור ולתקן — שינוי שם חל על כל הכרטיס.',
+  skipped: 'מי שסימנתם "לדלג". אפשר לבטל.',
+  small: 'כרטיסים קטנים (פחות מ-10 פנים), בעיקר אורחים. <b>לא חובה</b> לטפל בהם.',
+  all: 'כל הכרטיסים.'
+};
+let state, cards = {}, excluded = new Set(), timer, tab = 'review', shown = PAGE;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function load(){
+  state = await (await fetch('/api/state')).json();
+  cards = state.names.cards || {}; excluded = new Set(state.names.excluded || []);
+  render();
+}
+const CL = () => state.clusters.clusters;
+function decided(c){            // השם בפועל של כרטיס (או undefined אם לא הוחלט)
+  if (c.id in cards) return cards[c.id];
+  if (c.status === 'known') return c.name;
+  if (c.status === 'skipped') return '__skip';
+}
+function people(){
+  const s = new Set(Object.values(state.names.face_names || {}));
+  CL().forEach(c => { const d = decided(c); if (d) s.add(d); });
+  s.delete('__skip'); s.delete(''); return [...s].sort();
+}
+function byId(id){ return CL().find(c => c.id === id); }
+function yrs(c){ return !c.years ? 'ללא שנה' : c.years[0] === c.years[1] ? c.years[0] : `${c.years[0]}–${c.years[1]}`; }
+function inTab(c){
+  const d = decided(c);
+  if (tab === 'all') return true;
+  if (tab === 'known') return d && d !== '__skip' && !(c.id in cards && c.status !== 'known');
+  if (tab === 'skipped') return d === '__skip';
+  const small = c.status === 'new' && c.faces.length < BIG;
+  if (tab === 'small') return small;
+  return c.status === 'suggested' || (c.status === 'new' && !small);
+}
+
+function renderTabs(){
+  const cnt = k => CL().filter(c => { const t = tab; tab = k; const r = inTab(c); tab = t; return r; }).length;
+  const open = CL().filter(c => (c.status === 'suggested' || (c.status === 'new' && c.faces.length >= BIG)) && !(c.id in cards)).length;
+  $('#tabs').innerHTML = [['review', `לבדיקה (${open} פתוחים)`], ['known', `זוהו (${cnt('known')})`], ['small', `קטנים (${cnt('small')})`], ['skipped', `דילגתם (${cnt('skipped')})`], ['all', 'הכול']]
+    .map(([k, l]) => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.k; shown = PAGE; render(); });
+}
+
+function render(){
+  renderTabs();
+  $('#help').innerHTML = HELP[tab];
+  $('#people').innerHTML = people().map(p => `<option value="${esc(p)}">`).join('');
+  const L = $('#list'); L.innerHTML = '';
+  const list = CL().filter(inTab);
+  if (!list.length) L.innerHTML = '<div class="empty">אין כאן כלום 🎉</div>';
+  list.slice(0, shown).forEach(c => L.append(cardEl(c)));
+  if (list.length > shown){
+    const b = document.createElement('button'); b.className = 'more';
+    b.textContent = `להציג עוד ${Math.min(PAGE, list.length - shown)} מתוך ${list.length - shown}`;
+    b.onclick = () => { shown += PAGE; render(); }; L.append(b);
+  }
+  const fn = Object.values(state.names.face_names || {}).filter(v => v !== '__skip').length;
+  $('#stat').textContent = `${people().length} אנשים`;
+}
+
+function cardEl(c){
+  const d = decided(c), touched = c.id in cards;
+  const isSugg = c.status === 'suggested' && !touched;
+  const el = document.createElement('div');
+  el.className = 'card' + (d === '__skip' ? ' skipped' : isSugg ? ' sugg' : d ? ' named' : '');
+  const tag = c.status === 'known' && !touched ? '<span class="tag auto">זוהה אוטומטית</span>'
+            : isSugg ? `<span class="tag sg">הצעה: ${esc(c.name)}</span>` : '';
+  const val = d && d !== '__skip' ? d : isSugg ? c.name : '';
+  el.innerHTML = `
+    <div class="top">
+      <div class="meta"><b>${c.faces.length} פנים</b> ב-${c.files} תמונות · ${yrs(c)}${tag}</div>
+      <input type="text" list="people" placeholder="שם..." value="${esc(val)}">
+      ${isSugg ? '<button class="ok">✓ נכון</button><button class="no">✗ לא</button>' : ''}
+      <button class="skip">${d === '__skip' ? 'בטל דילוג' : 'לדלג'}</button>
+    </div>
+    <div class="faces"></div>`;
+  const F = el.querySelector('.faces');
+  const draw = all => {
+    F.innerHTML = '';
+    (all ? c.faces : c.faces.slice(0, SHOW)).forEach(f => {
+      const im = new Image(); im.src = `/crops/${f}.jpg`; im.loading = 'lazy';
+      if (excluded.has(f)) im.className = 'x';
+      im.title = 'לחיצה = לא שייך לכרטיס';
+      im.onclick = () => { excluded.has(f) ? excluded.delete(f) : excluded.add(f); im.classList.toggle('x'); queue(); };
+      F.append(im);
+    });
+    if (!all && c.faces.length > SHOW){
+      const b = document.createElement('button'); b.className = 'more';
+      b.textContent = `+ עוד ${c.faces.length - SHOW}`; b.onclick = () => draw(true); F.append(b);
+    }
+  };
+  draw(false);
+  const inp = el.querySelector('input');
+  inp.onchange = () => { cards[c.id] = inp.value.trim(); queue(true); };
+  el.querySelector('.skip').onclick = () => { d === '__skip' ? cards[c.id] = '' : cards[c.id] = '__skip'; queue(true); };
+  if (isSugg){
+    el.querySelector('.ok').onclick = () => { cards[c.id] = inp.value.trim() || c.name; queue(true); };
+    el.querySelector('.no').onclick = () => { inp.value = ''; inp.focus(); c.status = 'new'; render(); };
+  }
+  const sims = c.similar.map(byId).filter(Boolean);
+  if (sims.length){
+    const s = document.createElement('div'); s.className = 'sim'; s.textContent = 'אולי אותו אדם כמו:';
+    sims.forEach(o => {
+      const on = decided(o);
+      const ch = document.createElement('span'); ch.className = 'chip';
+      ch.innerHTML = `${on && on !== '__skip' ? esc(on) : 'לא מזוהה'} (${yrs(o)})<img src="/crops/${o.faces[0]}.jpg">`;
+      if (on && on !== '__skip'){ ch.classList.add('click'); ch.title = 'לחיצה = אותו שם';
+        ch.onclick = () => { cards[c.id] = on; queue(true); }; }
+      s.append(ch);
+    });
+    el.append(s);
+  }
+  return el;
+}
+function queue(rerender){ if (rerender) render(); clearTimeout(timer); timer = setTimeout(save, 700); }
+async function save(){
+  const r = await (await fetch('/api/save', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({cards, excluded: [...excluded]})})).json();
+  state.names.face_names = state.names.face_names || {};
+  const t = $('#toast'); t.textContent = `נשמר · ${r.people.length} אנשים · ${r.named_faces} פנים עם שם`;
+  t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 1600);
+}
+$('#save').onclick = save;
+load();
+</script>
+</body>
+</html>
