@@ -1,10 +1,10 @@
 // Service Worker — תמונות משפחה PWA
-const CACHE   = "family-photos-v34";
+const CACHE   = "family-photos-v35";
 const ASSETS  = [
-  "/family-photos-dashboard/gallery.js?v=34",
-  "/family-photos-dashboard/gallery.css?v=34",
-  "/family-photos-dashboard/static/index.json?v=34",
-  "/family-photos-dashboard/static/people.json?v=34",
+  "/family-photos-dashboard/gallery.js?v=35",
+  "/family-photos-dashboard/gallery.css?v=35",
+  "/family-photos-dashboard/static/index.json?v=35",
+  "/family-photos-dashboard/static/people.json?v=35",
   "/family-photos-dashboard/icon-192.png",
   "/family-photos-dashboard/icon-512.png",
 ];

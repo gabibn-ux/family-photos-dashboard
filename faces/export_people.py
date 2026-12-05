@@ -20,8 +20,12 @@ hidden_p = DATA/"hidden_people.json"
 hidden = set(json.loads(hidden_p.read_text())) if hidden_p.exists() else set()
 excluded = set(names.get("excluded", []))
 
+# תיקונים ידניים לפנים בודדות (faces/data/overrides.json) — גוברים על כל שיוך אחר
+ov_p = DATA/"overrides.json"
+overrides = json.loads(ov_p.read_text()) if ov_p.exists() else {}
+
 per = defaultdict(list)
-for fid, nm in {**names.get("auto_names", {}), **names["face_names"]}.items():
+for fid, nm in {**names.get("auto_names", {}), **names["face_names"], **overrides}.items():
     f = faces.get(fid)
     if nm and nm != "__skip" and nm not in hidden and fid not in excluded and f and f["file"] in idx["files"]:
         per[nm].append(f)

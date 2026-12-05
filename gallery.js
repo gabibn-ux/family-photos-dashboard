@@ -57,7 +57,7 @@ const PEOPLE_TOP = 12;
 async function init() {
   showLoading(true);
   try {
-    IDX = await fetch("./static/index.json?v=34").then(r => r.json());
+    IDX = await fetch("./static/index.json?v=35").then(r => r.json());
   } catch (e) {
     document.getElementById("grid").innerHTML =
       `<p class="empty-msg">שגיאה בטעינת index.json: ${e.message}</p>`;
@@ -67,7 +67,7 @@ async function init() {
 
   // אנשים — אם הקובץ חסר, הגלריה עובדת כרגיל בלי המסנן
   try {
-    const data = await fetch("./static/people.json?v=34").then(r => r.json());
+    const data = await fetch("./static/people.json?v=35").then(r => r.json());
     PEOPLE = data.people.map(p => ({ ...p, set: new Set(p.files) }));
   } catch (e) { PEOPLE = []; }
 
@@ -194,7 +194,7 @@ function renderPeopleNav() {
     btn.className = "person" + (S.people.has(p.id) ? " person-on" : "");
     btn.setAttribute("aria-pressed", S.people.has(p.id));
     const img = document.createElement("img");
-    img.src = `./static/people/${p.id}.jpg?v=34`; img.alt = "";
+    img.src = `./static/people/${p.id}.jpg?v=35`; img.alt = "";
     const name = document.createElement("span"); name.textContent = p.name;
     btn.append(img, name);
     btn.onclick = () => togglePerson(p.id);
